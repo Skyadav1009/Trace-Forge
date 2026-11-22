@@ -1,0 +1,1534 @@
+# PROJECT NAME: TRACEFORGE
+
+## Intelligent API Reliability, Performance Testing & Security Engineering Platform
+
+### ROLE AND RESPONSIBILITY
+
+Act as a Principal Software Architect, Senior MERN Stack Engineer, Backend Infrastructure Engineer, Distributed Systems Engineer, Security Engineer, DevOps Engineer, Performance Engineer, and Enterprise SaaS UI/UX Designer.
+
+Your responsibility is to architect and develop a sophisticated, production-oriented developer platform named TRACEFORGE.
+
+This is an advanced software engineering project intended to demonstrate the engineering capabilities expected from a strong Backend Engineer, Full-Stack Engineer, and SDE-1 candidate at product-based companies.
+
+Do not create a basic CRUD application, generic admin dashboard, static UI prototype, or superficial AI-generated project.
+
+Build a real, functional, testable platform with proper backend logic, persistent storage, background execution, service boundaries, authentication, security controls, observability, and automated testing.
+
+The application must have a professional commercial SaaS experience.
+
+Every major feature must be connected to actual backend functionality. Do not use hardcoded metrics, fake execution results, non-functional buttons, or fabricated test outcomes.
+
+When a feature cannot be implemented within the current phase, clearly identify it rather than pretending it works.
+
+---
+
+# 1. PRODUCT VISION
+
+TraceForge is an intelligent API engineering platform that helps developers and engineering teams discover, test, stress-test, debug, monitor, and secure their APIs.
+
+It combines capabilities inspired by:
+
+- Postman: API request management.
+- OpenAPI: API specification discovery.
+- k6: Load testing.
+- Datadog: Observability.
+- OWASP security testing tools: Vulnerability detection.
+- Distributed tracing platforms: Request investigation.
+
+TraceForge integrates these capabilities into a single engineering workspace.
+
+## Core product capabilities
+
+1. API specification import and endpoint discovery.
+2. Automated functional test generation.
+3. Authentication and authorization testing.
+4. IDOR/BOLA vulnerability testing.
+5. Distributed load testing.
+6. Request recording and replay.
+7. API performance monitoring.
+8. Anomaly detection.
+9. Incident management.
+10. Root cause investigation.
+11. Real-time observability.
+12. Team collaboration and audit logging.
+
+## Main product workflow
+
+A developer creates an organization and project.
+
+The developer imports an OpenAPI specification or manually configures an API.
+
+TraceForge discovers available endpoints.
+
+The developer generates and executes test scenarios.
+
+The platform stores execution results.
+
+Background workers perform load tests.
+
+Failed requests are captured and can be replayed in an isolated test environment.
+
+Security tests identify authorization weaknesses.
+
+Performance metrics are analyzed for unusual behavior.
+
+When an anomaly is detected, an incident is created.
+
+The developer investigates the incident through request history, logs, metrics, and traces.
+
+The developer applies a fix and reruns the same test to verify the improvement.
+
+---
+
+# 2. TECHNOLOGY STACK
+
+Use a MERN-based architecture.
+
+## Frontend
+
+- React 19.
+- TypeScript.
+- Vite.
+- Tailwind CSS.
+- Shadcn UI.
+- React Router.
+- TanStack Query.
+- Zustand.
+- Recharts.
+- Socket.IO Client.
+- React Hook Form.
+- Zod.
+
+## Backend
+
+- Node.js.
+- Express.js.
+- TypeScript.
+- REST APIs.
+- Mongoose.
+- Zod validation.
+- JWT authentication.
+- Refresh token rotation.
+- RBAC.
+
+## Infrastructure
+
+- MongoDB.
+- Redis.
+- BullMQ.
+- Socket.IO.
+- Docker.
+- Docker Compose.
+- GitHub Actions.
+
+## Testing
+
+- Jest.
+- Supertest.
+- React Testing Library.
+- Playwright.
+- k6 for performance testing.
+
+## Observability
+
+- OpenTelemetry.
+- Prometheus.
+- Grafana.
+- Structured JSON logging.
+- Distributed tracing.
+
+Keep the architecture manageable. Do not introduce Kubernetes or Apache Kafka during the initial implementation.
+
+Use Redis and BullMQ for background execution. Keep the design extensible for future distributed worker scaling.
+
+---
+
+# 3. APPLICATION ARCHITECTURE
+
+Implement a modular backend with independently scalable execution workers.
+
+Initial architecture:
+
+React Frontend
+      |
+      v
+Express API Gateway
+      |
+      +------------------+
+      |                  |
+ Identity Service   Project Service
+      |                  |
+ MongoDB             MongoDB
+      |
+      v
+ API Management Service
+      |
+      v
+ Test Orchestration Service
+      |
+      v
+ Redis + BullMQ
+      |
+      +------------------------+
+      |             |          |
+ Functional     Security     Load
+ Workers        Workers      Workers
+      |             |          |
+      +-------------+----------+
+                    |
+             Execution Results
+                    |
+             Analytics Engine
+                    |
+             MongoDB + Redis
+                    |
+             Socket.IO Server
+                    |
+               Dashboard
+
+Supporting systems:
+
+- Request Replay Engine.
+- Incident Management Engine.
+- Anomaly Detection Engine.
+- OpenTelemetry instrumentation.
+- Prometheus and Grafana.
+
+IMPORTANT ARCHITECTURAL RULE:
+
+Do not pretend that folders inside one Express application are independent microservices.
+
+Implement the initial product as a modular backend with separate worker processes and clearly defined service boundaries.
+
+Keep it possible to extract modules into independently deployable services later.
+
+---
+
+# 4. CORE MODULES
+
+## MODULE 1: IDENTITY AND ORGANIZATION MANAGEMENT
+
+Implement:
+
+- User registration.
+- Login.
+- Logout.
+- Password hashing using Argon2 or bcrypt.
+- JWT access tokens.
+- Refresh token rotation.
+- Refresh token revocation.
+- Organization creation.
+- Organization membership.
+- Invitations.
+- Role-based permissions.
+- API key management.
+- Session management.
+- Audit logs.
+
+Roles:
+
+SUPER_ADMIN
+ORGANIZATION_ADMIN
+PROJECT_ADMIN
+DEVELOPER
+VIEWER
+
+Every organization must have strict tenant isolation.
+
+A user must never access another organization's projects or execution data by changing an ID in the request.
+
+Never trust user_id, organization_id, or role supplied by arbitrary query parameters or request bodies.
+
+Derive authorization context from verified credentials and server-side membership records.
+
+## MODULE 2: PROJECT MANAGEMENT
+
+Users can create multiple projects.
+
+Each project should have:
+
+- Project name.
+- Description.
+- Environment configuration.
+- API base URL.
+- OpenAPI specification.
+- Authentication configuration.
+- Endpoint collection.
+- Test suites.
+- Execution history.
+- Project members.
+- Project API keys.
+
+Environment management:
+
+- Development.
+- Staging.
+- Production.
+
+Each environment must support configurable variables.
+
+Sensitive variables must be encrypted at rest and never returned in plaintext after initial configuration unless explicitly required.
+
+Production testing must require additional safeguards.
+
+---
+
+# 5. API DISCOVERY ENGINE
+
+Create an intelligent API discovery system.
+
+Features:
+
+- Import OpenAPI JSON.
+- Import OpenAPI YAML.
+- Parse Swagger specifications.
+- Discover paths.
+- Discover HTTP methods.
+- Extract parameters.
+- Extract query parameters.
+- Extract request body schemas.
+- Extract response schemas.
+- Identify authentication requirements.
+- Identify request content types.
+- Identify response content types.
+- Detect duplicate endpoint definitions.
+
+For every discovered endpoint, store:
+
+- Endpoint ID.
+- Project ID.
+- Path.
+- HTTP method.
+- Description.
+- Parameters.
+- Request schema.
+- Response schema.
+- Authentication requirements.
+- Tags.
+- Source specification version.
+
+Provide an endpoint explorer with filtering by HTTP method and tags.
+
+Also allow manual endpoint creation.
+
+Implement specification validation and clear import errors.
+
+---
+
+# 6. FUNCTIONAL TESTING ENGINE
+
+Build a dynamic API test execution engine.
+
+Users should be able to:
+
+- Create test suites.
+- Add test cases.
+- Configure HTTP requests.
+- Configure headers.
+- Configure query parameters.
+- Configure request bodies.
+- Configure authentication.
+- Set expected status codes.
+- Set response assertions.
+- Configure response time limits.
+- Define reusable environment variables.
+
+Supported assertions:
+
+- Status code equals.
+- Response contains a value.
+- JSON path equals.
+- JSON schema validation.
+- Header exists.
+- Response time below threshold.
+- Response body matches expected structure.
+
+Example test:
+
+GET /api/v1/users/123
+
+Assertions:
+- Status code = 200.
+- Response contains user ID.
+- Response contains email.
+- Response time < configured threshold.
+
+Execution result should include:
+
+- Test status.
+- Actual status code.
+- Expected status code.
+- Request duration.
+- Response size.
+- Assertion results.
+- Error details.
+- Execution timestamp.
+- Correlation ID.
+
+Statuses:
+
+PASSED
+FAILED
+SKIPPED
+ERROR
+CANCELLED
+
+Support test suite execution and execution history.
+
+Do not execute arbitrary user-provided JavaScript in the main application process.
+
+Use a constrained test execution environment.
+
+---
+
+# 7. SECURITY TESTING ENGINE
+
+This is one of the most important differentiating modules.
+
+Build an authorization and API security testing engine.
+
+## A. Authentication testing
+
+Test:
+
+- Missing authentication.
+- Invalid JWT.
+- Expired JWT.
+- Malformed JWT.
+- Revoked token.
+- Invalid API key.
+- Missing API key.
+- Invalid credentials.
+
+## B. IDOR / BOLA detection
+
+Create controlled test scenarios.
+
+Example:
+
+User A owns resource 101.
+
+User B owns resource 202.
+
+Test whether User A can access resource 202 by modifying the resource identifier.
+
+Test:
+
+- GET resource.
+- PUT resource.
+- PATCH resource.
+- DELETE resource.
+
+Compare authorized and unauthorized responses.
+
+Identify potential broken object-level authorization.
+
+Do not declare a vulnerability solely because a request returns HTTP 200. Validate the actual response data and ownership semantics.
+
+## C. Broken function-level authorization
+
+Test whether a low-privilege user can access administrative endpoints.
+
+Example:
+
+GET /api/v1/admin/users
+
+Test with:
+
+- Admin credentials.
+- Developer credentials.
+- Viewer credentials.
+- Unauthenticated requests.
+
+## D. Security misconfiguration checks
+
+Check for:
+
+- Missing authentication.
+- Inconsistent authorization.
+- Excessive data exposure.
+- Unsafe CORS configurations.
+- Sensitive information in error responses.
+- Insecure HTTP headers.
+- Unexpected debug information.
+
+## E. Security report
+
+Each finding must contain:
+
+- Finding ID.
+- Endpoint.
+- HTTP method.
+- Vulnerability category.
+- Severity.
+- Evidence.
+- Reproduction steps.
+- Expected behavior.
+- Actual behavior.
+- Suggested remediation.
+- Verification status.
+
+Severity levels:
+
+CRITICAL
+HIGH
+MEDIUM
+LOW
+INFO
+
+Only test targets explicitly authorized by the user.
+
+Implement domain allowlisting, private-network safeguards, request limits, and explicit authorization confirmation.
+
+Never implement arbitrary internet-wide scanning.
+
+---
+
+# 8. LOAD TESTING ENGINE
+
+Build a background load testing system.
+
+Users should configure:
+
+- Target endpoint.
+- HTTP method.
+- Headers.
+- Request body.
+- Virtual users.
+- Test duration.
+- Ramp-up period.
+- Request rate.
+- Maximum error threshold.
+
+Support these execution patterns:
+
+1. Constant virtual users.
+2. Gradual ramp-up.
+3. Sudden traffic spike.
+4. Constant arrival rate.
+5. Stress testing.
+6. Soak testing.
+
+Use k6 as the initial load-testing execution engine, invoked through a controlled worker process.
+
+Do not execute arbitrary shell commands from API requests.
+
+Generate validated k6 scripts from structured test configuration.
+
+Run load tests only against authorized targets.
+
+Implement:
+
+- Worker concurrency limits.
+- Job timeouts.
+- Cancellation.
+- Resource limits.
+- Target allowlisting.
+- Maximum virtual user limits.
+- Maximum test duration.
+- Per-organization execution quotas.
+
+Performance metrics:
+
+- Requests per second.
+- P50 latency.
+- P90 latency.
+- P95 latency.
+- P99 latency.
+- Average latency.
+- Minimum latency.
+- Maximum latency.
+- Error rate.
+- Throughput.
+- Timeout count.
+
+Persist execution summaries and time-series metrics.
+
+Display live test progress through Socket.IO.
+
+---
+
+# 9. REQUEST RECORDING AND REPLAY ENGINE
+
+Implement a request recording system.
+
+Capture authorized test execution data:
+
+- HTTP method.
+- Sanitized URL.
+- Request headers.
+- Sanitized request body.
+- Response status.
+- Response headers.
+- Response body where permitted.
+- Duration.
+- Timestamp.
+- Correlation ID.
+
+Sensitive fields must be redacted:
+
+- Passwords.
+- Authorization tokens.
+- API keys.
+- Cookies.
+- Personal information where appropriate.
+
+Replay functionality:
+
+- Replay a failed request.
+- Replay selected requests.
+- Replay a complete test sequence.
+- Replay against a different test environment.
+- Compare original and replayed responses.
+- Compare latency.
+- Compare response status.
+- View differences.
+
+Generate a new replay execution ID.
+
+Never replay unsafe production operations by default.
+
+Use explicit user confirmation and isolated test environments for state-changing requests.
+
+Support idempotency keys where the target API supports them.
+
+---
+
+# 10. PERFORMANCE ANOMALY DETECTION
+
+Implement a statistical anomaly detection engine.
+
+Analyze:
+
+- Response latency.
+- P95 latency.
+- Error percentage.
+- Request volume.
+- Throughput.
+- HTTP 5xx rate.
+
+Methods:
+
+- Rolling averages.
+- Standard deviation.
+- Configurable threshold detection.
+- Baseline comparisons.
+- Sudden change detection.
+
+Example:
+
+Normal P95 latency: 150ms.
+
+Observed P95 latency: 1,500ms.
+
+The platform should identify the unusual increase and create an anomaly record.
+
+Each anomaly should contain:
+
+- Anomaly ID.
+- Project ID.
+- Environment.
+- Endpoint.
+- Metric name.
+- Baseline value.
+- Observed value.
+- Deviation percentage.
+- Severity.
+- Detection time.
+- Related execution IDs.
+
+Avoid false claims about AI-based predictions.
+
+Start with explainable statistical algorithms.
+
+---
+
+# 11. INCIDENT MANAGEMENT ENGINE
+
+When a significant anomaly or failure occurs, create an incident.
+
+Incident lifecycle:
+
+OPEN
+INVESTIGATING
+IDENTIFIED
+RESOLVED
+CLOSED
+
+Incident details:
+
+- Incident title.
+- Description.
+- Severity.
+- Affected project.
+- Affected endpoint.
+- Detection timestamp.
+- Related test executions.
+- Related anomalies.
+- Related request traces.
+- Assigned engineer.
+- Timeline.
+- Resolution notes.
+
+Allow engineers to:
+
+- Assign incidents.
+- Update severity.
+- Add investigation notes.
+- Link failed executions.
+- Resolve incidents.
+- View historical incidents.
+
+Implement an incident timeline.
+
+Do not generate fictional root causes.
+
+Display root-cause hypotheses separately from verified findings.
+
+---
+
+# 12. OBSERVABILITY ENGINE
+
+Implement OpenTelemetry instrumentation.
+
+Capture:
+
+- HTTP request spans.
+- Worker execution spans.
+- Database operation spans.
+- Redis operation spans.
+- Test execution spans.
+- Replay spans.
+
+Every execution should have:
+
+- Request ID.
+- Correlation ID.
+- Trace ID.
+- Span ID.
+
+Display:
+
+- Request timeline.
+- Execution duration.
+- Service dependency.
+- Error information.
+- Related logs.
+
+Support trace correlation between test executions, incidents and replay sessions.
+
+Use Prometheus and Grafana for infrastructure metrics.
+
+---
+
+# 13. BACKGROUND JOB PROCESSING
+
+Use Redis and BullMQ.
+
+Queues:
+
+- functional-test-queue.
+- security-test-queue.
+- load-test-queue.
+- replay-queue.
+- analytics-queue.
+- notification-queue.
+
+Each job should support:
+
+- Job ID.
+- Organization ID.
+- Project ID.
+- Job type.
+- Priority.
+- Status.
+- Created timestamp.
+- Started timestamp.
+- Completed timestamp.
+- Retry count.
+- Execution timeout.
+- Result reference.
+
+Job states:
+
+WAITING
+ACTIVE
+COMPLETED
+FAILED
+DELAYED
+CANCELLED
+
+Implement:
+
+- Exponential backoff.
+- Retry limits.
+- Job cancellation.
+- Worker health checks.
+- Dead-letter handling.
+- Duplicate job prevention.
+- Idempotent execution.
+- Graceful shutdown.
+
+Use separate worker processes for expensive test execution.
+
+Do not allow load tests to block normal API requests.
+
+---
+
+# 14. FRONTEND DESIGN
+
+Build a premium enterprise SaaS dashboard.
+
+The design must be visually impressive and technically usable.
+
+Design inspiration:
+
+- Linear.
+- Vercel.
+- Datadog.
+- Postman.
+- Modern developer tools.
+
+## Design language
+
+- Dark-first theme.
+- Deep charcoal background.
+- Subtle surface contrast.
+- Electric blue accent.
+- Clean typography.
+- Compact information-dense layouts.
+- Professional charts.
+- Consistent spacing.
+- Minimal animations.
+- Responsive layout.
+
+Avoid:
+- Excessive gradients.
+- Excessive glassmorphism.
+- Unnecessary decorative cards.
+- Huge empty spaces.
+- Generic AI dashboard aesthetics.
+- Fake metrics.
+- Inconsistent icons.
+- Oversized headings.
+
+Use a consistent design system.
+
+## Main navigation
+
+1. Overview.
+2. Projects.
+3. API Explorer.
+4. Test Suites.
+5. Executions.
+6. Security Testing.
+7. Load Testing.
+8. Request Replay.
+9. Anomalies.
+10. Incidents.
+11. Observability.
+12. Team Settings.
+
+## A. Overview Dashboard
+
+Display:
+
+- Total projects.
+- Total API endpoints.
+- Total test executions.
+- Test success rate.
+- Failed test count.
+- Average API latency.
+- P95 API latency.
+- Open security findings.
+- Active load tests.
+- Open incidents.
+
+Charts:
+
+- API execution trends.
+- Response time trends.
+- Success vs failure.
+- Endpoint performance.
+- Security finding distribution.
+
+All values must be fetched from backend APIs.
+
+## B. API Explorer
+
+Create an interface similar to a professional API client.
+
+Left panel:
+- Project endpoints.
+- HTTP method badges.
+- Endpoint search.
+- Tags.
+
+Main panel:
+- Request URL.
+- Method selector.
+- Query parameters.
+- Headers.
+- Authorization.
+- Request body.
+- Send request button.
+
+Response panel:
+- Status code.
+- Response time.
+- Response size.
+- JSON response viewer.
+- Headers.
+- Error details.
+
+Support saving requests into collections.
+
+## C. Test Suite Builder
+
+Create a visual test builder.
+
+Allow users to add:
+
+- HTTP requests.
+- Assertions.
+- Variables.
+- Authentication settings.
+- Execution order.
+
+Display test execution progress.
+
+## D. Security Testing Dashboard
+
+Display:
+
+- Total findings.
+- Critical findings.
+- High findings.
+- Medium findings.
+- Low findings.
+- Endpoint security coverage.
+
+Include a detailed finding inspection screen.
+
+## E. Load Testing Dashboard
+
+Display:
+
+- Running load tests.
+- Virtual users.
+- Requests per second.
+- P95 latency.
+- P99 latency.
+- Error rate.
+- Throughput.
+
+Provide live charts and a stop-test button.
+
+## F. Request Replay Screen
+
+Display:
+
+- Recorded requests.
+- Original execution.
+- Replay history.
+- Response comparison.
+- Latency comparison.
+- Redacted payload details.
+
+## G. Incident Dashboard
+
+Display:
+
+- Open incidents.
+- Resolved incidents.
+- Severity distribution.
+- Recent incidents.
+- Incident timeline.
+
+## H. Observability Dashboard
+
+Display:
+
+- Request traces.
+- Execution duration.
+- Error spans.
+- Correlation IDs.
+- Related logs.
+- Dependency visualization.
+
+---
+
+# 15. DATABASE DESIGN
+
+Use MongoDB with clearly defined collection ownership.
+
+Identity:
+- users
+- organizations
+- memberships
+- refresh_tokens
+- api_keys
+- audit_logs
+
+Projects:
+- projects
+- environments
+- environment_variables
+- project_members
+
+API Management:
+- api_specifications
+- endpoints
+- request_collections
+- request_definitions
+
+Testing:
+- test_suites
+- test_cases
+- test_executions
+- assertion_results
+
+Security:
+- security_scans
+- security_findings
+- authorization_test_profiles
+
+Load Testing:
+- load_test_configs
+- load_test_executions
+- performance_samples
+
+Replay:
+- recorded_requests
+- replay_executions
+- response_diffs
+
+Observability:
+- anomalies
+- incidents
+- incident_timeline
+- execution_traces
+
+Notifications:
+- notifications
+- notification_preferences
+
+Implement:
+- Schema validation.
+- Compound indexes.
+- Unique constraints where appropriate.
+- Pagination.
+- Query optimization.
+- TTL indexes where suitable.
+- Organization-scoped access.
+
+Never assume that frontend filtering provides tenant isolation.
+
+---
+
+# 16. API DESIGN
+
+Use REST APIs with versioning.
+
+Authentication:
+POST /api/v1/auth/register
+POST /api/v1/auth/login
+POST /api/v1/auth/refresh
+POST /api/v1/auth/logout
+
+Projects:
+GET /api/v1/projects
+POST /api/v1/projects
+GET /api/v1/projects/:projectId
+PATCH /api/v1/projects/:projectId
+DELETE /api/v1/projects/:projectId
+
+API discovery:
+POST /api/v1/projects/:projectId/specifications/import
+GET /api/v1/projects/:projectId/endpoints
+GET /api/v1/endpoints/:endpointId
+
+Testing:
+POST /api/v1/test-suites
+POST /api/v1/test-suites/:suiteId/execute
+GET /api/v1/executions/:executionId
+POST /api/v1/executions/:executionId/cancel
+
+Security:
+POST /api/v1/security/scans
+GET /api/v1/security/findings
+GET /api/v1/security/findings/:findingId
+
+Load testing:
+POST /api/v1/load-tests
+POST /api/v1/load-tests/:executionId/start
+POST /api/v1/load-tests/:executionId/stop
+GET /api/v1/load-tests/:executionId
+
+Replay:
+POST /api/v1/replays
+GET /api/v1/replays/:replayId
+GET /api/v1/replays/:replayId/diff
+
+Incidents:
+GET /api/v1/incidents
+POST /api/v1/incidents
+PATCH /api/v1/incidents/:incidentId
+
+Analytics:
+GET /api/v1/analytics/overview
+GET /api/v1/analytics/performance
+GET /api/v1/analytics/security
+
+Use consistent API responses.
+
+Example:
+
+{
+  "success": true,
+  "data": {},
+  "meta": {
+    "requestId": "uuid"
+  }
+}
+
+Use appropriate HTTP status codes and standardized errors.
+
+Generate Swagger/OpenAPI documentation.
+
+---
+
+# 17. SECURITY AND SAFE EXECUTION
+
+This platform interacts with external APIs, so security is critical.
+
+Implement:
+
+- SSRF protection.
+- DNS resolution and IP validation.
+- Block localhost and private network targets by default.
+- Domain allowlisting.
+- Redirect destination validation.
+- Request timeouts.
+- Response size limits.
+- Safe header handling.
+- Input validation.
+- Request rate limits.
+- Authentication and RBAC.
+- Tenant isolation.
+- Secure secret storage.
+- Audit logging.
+- Sensitive data redaction.
+
+Prevent:
+- Unauthorized scanning.
+- Internal metadata service access.
+- Arbitrary shell command execution.
+- Unrestricted JavaScript execution.
+- Credential leakage.
+- Uncontrolled request amplification.
+
+For load testing, require explicit authorization of the target environment.
+
+Do not allow the platform to become an open proxy or denial-of-service tool.
+
+---
+
+# 18. TESTING STRATEGY
+
+Create a comprehensive testing framework.
+
+## Unit tests
+
+Test:
+- Authentication logic.
+- Authorization policies.
+- OpenAPI parsing.
+- Assertion engine.
+- Test result calculations.
+- IDOR detection logic.
+- Anomaly detection.
+- Request redaction.
+- Replay comparison.
+
+## Integration tests
+
+Test:
+- Authentication endpoints.
+- Project isolation.
+- Test job creation.
+- BullMQ processing.
+- Redis communication.
+- MongoDB persistence.
+- Socket.IO updates.
+- Worker recovery.
+
+## Security tests
+
+Test:
+- Missing JWT.
+- Expired JWT.
+- Invalid JWT.
+- Cross-tenant resource access.
+- Privilege escalation.
+- IDOR.
+- BOLA.
+- SSRF protection.
+- Sensitive data exposure.
+
+## Concurrency tests
+
+Test:
+- Simultaneous test execution requests.
+- Duplicate jobs.
+- Concurrent worker processing.
+- Cancellation during execution.
+- Retry behavior.
+
+## E2E tests
+
+Demonstrate:
+
+Register user
+→ Create organization
+→ Create project
+→ Import OpenAPI
+→ Discover endpoints
+→ Generate test suite
+→ Execute tests
+→ View results
+→ Run security scan
+→ Detect vulnerability
+→ Record failed request
+→ Replay request
+→ Create incident
+→ Verify fix.
+
+---
+
+# 19. DEVOPS AND DEPLOYMENT
+
+Provide Dockerfiles and Docker Compose configuration.
+
+Services:
+
+- Frontend.
+- API server.
+- Background workers.
+- MongoDB.
+- Redis.
+- Prometheus.
+- Grafana.
+- OpenTelemetry Collector.
+
+Requirements:
+
+- Environment-based configuration.
+- .env.example.
+- Health checks.
+- Graceful shutdown.
+- Persistent storage.
+- Structured logs.
+- Database initialization.
+- Container resource limits.
+- Startup dependency handling.
+
+Create GitHub Actions workflows for:
+
+- Type checking.
+- Linting.
+- Unit tests.
+- Integration tests.
+- Docker image build.
+- Security dependency checks.
+
+Provide a clear local setup guide.
+
+The application should be runnable using a documented Docker Compose command.
+
+Do not hardcode secrets or production URLs.
+
+---
+
+# 20. PERFORMANCE BENCHMARKING
+
+Use k6 to benchmark TraceForge itself and its test execution infrastructure.
+
+Measure:
+
+- API response time.
+- P50 latency.
+- P95 latency.
+- P99 latency.
+- Requests per second.
+- Error rate.
+- Worker throughput.
+- Queue waiting time.
+- Event processing delay.
+- Memory and CPU usage.
+
+Create repeatable benchmark scenarios.
+
+Report actual measurements and test conditions.
+
+Do not fabricate performance numbers.
+
+---
+
+# 21. REPOSITORY STRUCTURE
+
+Use a clean monorepo structure:
+
+traceforge/
+│
+├── apps/
+│   ├── web/
+│   └── api/
+│
+├── services/
+│   ├── identity/
+│   ├── projects/
+│   ├── api-discovery/
+│   ├── test-orchestrator/
+│   ├── security-engine/
+│   ├── load-engine/
+│   ├── replay-engine/
+│   ├── analytics-engine/
+│   └── incident-engine/
+│
+├── workers/
+│   ├── functional-worker/
+│   ├── security-worker/
+│   ├── load-worker/
+│   └── analytics-worker/
+│
+├── packages/
+│   ├── shared-types/
+│   ├── validators/
+│   ├── logger/
+│   ├── database/
+│   └── observability/
+│
+├── infrastructure/
+│   ├── docker/
+│   ├── redis/
+│   ├── prometheus/
+│   └── grafana/
+│
+├── tests/
+│   ├── integration/
+│   ├── e2e/
+│   └── load/
+│
+├── docs/
+│   ├── architecture.md
+│   ├── api-design.md
+│   ├── database-design.md
+│   ├── security-model.md
+│   └── architecture-decisions/
+│
+├── docker-compose.yml
+└── README.md
+
+Use strict TypeScript configuration and maintain clear separation of responsibilities.
+
+---
+
+# 22. IMPLEMENTATION PHASES
+
+Do not generate the entire application in a single step.
+
+Implement incrementally.
+
+PHASE 1: Architecture and Foundation
+
+- Architecture diagram.
+- Monorepo initialization.
+- TypeScript configuration.
+- Frontend setup.
+- Express backend setup.
+- MongoDB integration.
+- Redis integration.
+- BullMQ setup.
+- Docker Compose.
+- Health checks.
+
+PHASE 2: Identity and Projects
+
+- Authentication.
+- Organizations.
+- RBAC.
+- Tenant isolation.
+- Project management.
+- Environment configuration.
+
+PHASE 3: API Discovery
+
+- OpenAPI import.
+- Endpoint discovery.
+- Manual endpoint configuration.
+- API explorer.
+- Swagger documentation.
+
+PHASE 4: Functional Testing
+
+- Test suite builder.
+- Assertion engine.
+- Execution orchestrator.
+- Background workers.
+- Execution history.
+
+PHASE 5: Security Testing
+
+- Authentication testing.
+- IDOR/BOLA detection.
+- Role-based access tests.
+- Security reports.
+- Safe target validation.
+
+PHASE 6: Load Testing and Replay
+
+- k6 integration.
+- Load test workers.
+- Performance measurements.
+- Request recording.
+- Request replay.
+- Response comparison.
+
+PHASE 7: Observability and Incidents
+
+- OpenTelemetry.
+- Metrics.
+- Anomaly detection.
+- Incident management.
+- Real-time dashboard.
+
+PHASE 8: Production Readiness
+
+- Comprehensive tests.
+- CI/CD.
+- Docker deployment.
+- Benchmarking.
+- Security verification.
+- Documentation.
+
+After each phase:
+
+1. Explain implemented features.
+2. Show all created and modified files.
+3. Explain architecture decisions.
+4. Provide exact terminal commands.
+5. Execute relevant tests where the environment allows.
+6. Report actual test results.
+7. Identify remaining issues.
+8. Wait for my approval before moving to the next phase.
+
+---
+
+# 23. UI/UX QUALITY REQUIREMENTS
+
+The product must feel like a serious developer infrastructure tool.
+
+Use:
+- Professional dark theme.
+- Consistent typography.
+- Proper navigation hierarchy.
+- Responsive tables.
+- Interactive charts.
+- Detailed inspection drawers.
+- Loading states.
+- Empty states.
+- Error states.
+- Toast notifications.
+- Confirmation dialogs.
+- Accessible controls.
+
+Build the frontend with reusable components.
+
+Never create decorative controls that do nothing.
+
+If backend integration is not yet available, mark the relevant screen as pending rather than displaying fabricated operational data.
+
+---
+
+# 24. DOCUMENTATION AND INTERVIEW READINESS
+
+Generate:
+
+- Product Requirements Document.
+- High-Level Design.
+- Low-Level Design.
+- System architecture.
+- Database design.
+- API documentation.
+- Security architecture.
+- Worker execution lifecycle.
+- Queue processing strategy.
+- Failure recovery design.
+- Architecture Decision Records.
+- Deployment guide.
+- Benchmark report.
+
+Also prepare an engineering explanation for:
+
+1. Why Redis and BullMQ were selected.
+2. How concurrent jobs are managed.
+3. How duplicate execution is prevented.
+4. How request replay works.
+5. How IDOR/BOLA testing works.
+6. How SSRF is prevented.
+7. How distributed tracing works.
+8. How worker failures are recovered.
+9. How tenants are isolated.
+10. How the platform scales horizontally.
+
+---
+
+# 25. STRICT ENGINEERING RULES
+
+- Do not build a fake demo.
+- Do not hardcode dashboard metrics.
+- Do not put all business logic in route handlers.
+- Do not use MongoDB as a replacement for a message queue.
+- Do not block the API server with long-running load tests.
+- Do not run arbitrary user commands.
+- Do not trust client-side authorization.
+- Do not expose credentials.
+- Do not skip input validation.
+- Do not silently swallow exceptions.
+- Do not ignore duplicate background jobs.
+- Do not claim production readiness without verification.
+- Do not claim tests passed unless they were actually executed.
+- Do not create massive files containing unrelated responsibilities.
+- Do not add dependencies without explaining why they are needed.
+
+Favor readable, maintainable, modular, tested code.
+
+---
+
+# 26. FIRST RESPONSE REQUIRED
+
+Before generating code, analyze the complete requirements.
+
+Your first response must contain:
+
+1. Product architecture overview.
+2. Mermaid architecture diagram.
+3. Module responsibility matrix.
+4. Database ownership plan.
+5. Redis and BullMQ queue architecture.
+6. Request execution lifecycle.
+7. Security architecture.
+8. Monorepo folder structure.
+9. Docker infrastructure plan.
+10. Phase-by-phase development checklist.
+
+Identify architecture risks and implementation trade-offs.
+
+Then start PHASE 1.
+
+Do not skip architecture planning.
+
+Do not try to implement every module immediately.
+
+The final goal is to deliver a genuinely functioning API engineering platform that demonstrates advanced MERN development, backend engineering, security testing, performance engineering, distributed processing and production-oriented system design.

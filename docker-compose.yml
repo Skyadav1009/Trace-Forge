@@ -1,0 +1,170 @@
+version: '3.8'
+
+services:
+  # TraceForge Unified API & Web Gateway
+  api-gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: traceforge-api
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - PORT=3000
+      - NODE_ENV=production
+      - MONGO_URI=mongodb://mongo:27017/traceforge
+      - REDIS_URL=redis://redis:6379
+      - JWT_SECRET=production_secret_key_change_me_super_secure_32chars
+      - JWT_REFRESH_SECRET=production_refresh_secret_key_change_me_super_secure
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - traceforge-internal
+      - traceforge-public
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/api/v1/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  # Dedicated Background Worker (Functional & Security Queues)
+  worker-functional-security:
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+    container_name: traceforge-worker-sec-func
+    restart: unless-stopped
+    environment:
+      - WORKER_TYPE=functional,security,replay
+      - MONGO_URI=mongodb://mongo:27017/traceforge
+      - REDIS_URL=redis://redis:6379
+      - CONCURRENCY=10
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - traceforge-internal
+    deploy:
+      resources:
+        limits:
+          cpus: '1.5'
+          memory: 1024M
+
+  # Dedicated Background Worker (Load Testing via k6 runner)
+  worker-load:
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+    container_name: traceforge-worker-load
+    restart: unless-stopped
+    environment:
+      - WORKER_TYPE=load
+      - MONGO_URI=mongodb://mongo:27017/traceforge
+      - REDIS_URL=redis://redis:6379
+      - MAX_VIRTUAL_USERS=250
+      - CONCURRENCY=2
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - traceforge-internal
+    deploy:
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 2048M
+
+  # MongoDB Primary Store
+  mongo:
+    image: mongo:7.0-jammy
+    container_name: traceforge-mongo
+    restart: unless-stopped
+    volumes:
+      - mongo-data:/data/db
+    networks:
+      - traceforge-internal
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  # Redis Queue & Ephemeral State Store
+  redis:
+    image: redis:7.2-alpine
+    container_name: traceforge-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "512mb", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - redis-data:/data
+    networks:
+      - traceforge-internal
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # OpenTelemetry Collector
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.95.0
+    container_name: traceforge-otel
+    restart: unless-stopped
+    command: ["--config=/etc/otelcol-contrib/config.yaml"]
+    volumes:
+      - ./infrastructure/docker/otel-collector-config.yaml:/etc/otelcol-contrib/config.yaml:ro
+    ports:
+      - "4317:4317" # OTLP gRPC
+      - "4318:4318" # OTLP HTTP
+    networks:
+      - traceforge-internal
+
+  # Prometheus Metric Scraper
+  prometheus:
+    image: prom/prometheus:v2.50.1
+    container_name: traceforge-prometheus
+    restart: unless-stopped
+    volumes:
+      - ./infrastructure/docker/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "9090:9090"
+    networks:
+      - traceforge-internal
+
+  # Grafana Dashboard Visualization
+  grafana:
+    image: grafana/grafana:10.3.3
+    container_name: traceforge-grafana
+    restart: unless-stopped
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "3001:3000"
+    networks:
+      - traceforge-internal
+      - traceforge-public
+
+networks:
+  traceforge-internal:
+    driver: bridge
+  traceforge-public:
+    driver: bridge
+
+volumes:
+  mongo-data:
+  redis-data:
+  prometheus-data:
+  grafana-data:

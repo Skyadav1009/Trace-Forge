@@ -1,0 +1,6 @@
+{
+  "name": "TraceForge - API Reliability & Security Engineering Platform",
+  "description": "Enterprise API engineering platform with discovery, functional testing, IDOR security scanning, load testing, and request replay.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
